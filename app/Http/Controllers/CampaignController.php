@@ -1,13 +1,15 @@
 <?php
 namespace App\Http\Controllers;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\{DB,Http,Cache};
+use Illuminate\Support\Facades\{DB,Log};
+use App\Services\LivePixClient;
+use Throwable;
 use Carbon\CarbonImmutable;
 class CampaignController {
  private function matchSecret($expected,$actual):bool {return is_string($expected)&&strlen($expected)>=32&&is_string($actual)&&hash_equals($expected,$actual);}
  private function active($date):bool {return $date->gte(CarbonImmutable::parse(config('campaign.start')))&&$date->lt(CarbonImmutable::parse(config('campaign.end')));}
- private function store($source,$id,$donor,$message,$amount,$tier,$date):void {
- DB::table('gifts')->insertOrIgnore(['source'=>$source,'external_id'=>$id,'donor'=>mb_substr(strip_tags($donor),0,100),'message'=>$message===null?null:mb_substr(strip_tags($message),0,500),'amount'=>$amount,'tier'=>$tier,'approved'=>false,'received_at'=>$date->utc()->format('Y-m-d H:i:s'),'created_at'=>now(),'updated_at'=>now()]);
+ private function store($source,$id,$donor,$message,$amount,$tier,$date,bool $approved=false):int {
+ return DB::table('gifts')->insertOrIgnore(['source'=>$source,'external_id'=>$id,'donor'=>mb_substr(strip_tags($donor),0,100),'message'=>$message===null?null:mb_substr(strip_tags($message),0,500),'amount'=>$amount,'tier'=>$tier,'approved'=>$approved,'received_at'=>$date->utc()->format('Y-m-d H:i:s'),'created_at'=>now(),'updated_at'=>now()]);
  }
  public function index(Request $r){
  $after=$r->validate(['after'=>'nullable|integer|min:0'])['after']??0;
@@ -25,24 +27,32 @@ class CampaignController {
  $this->store('tiktok',$d['event_id'],$d['donor'],null,$d['coins'],$tier,$date);
  return response()->json(['accepted'=>true]);
  }
- private function token():string {
- return Cache::lock('livepix-token-lock',20)->block(10,function(){
- if($token=Cache::get('livepix-token'))return $token;
- $token=Http::asForm()->timeout(10)->post('https://oauth.livepix.gg/oauth2/token',['grant_type'=>'client_credentials','client_id'=>config('campaign.client_id'),'client_secret'=>config('campaign.client_secret'),'scope'=>config('campaign.scope')])->throw()->json();
- Cache::put('livepix-token',$token['access_token'],max(1,(int)$token['expires_in']-60));return $token['access_token'];});
- }
- public function livepix(Request $r,string $secret){
+ public function livepix(Request $r,string $secret,LivePixClient $client){
  abort_unless($this->matchSecret(config('campaign.webhook_secret'),$secret),404);
- abort_unless(config('campaign.user_id')&&$r->input('userId')===config('campaign.user_id')&&$r->input('clientId')===config('campaign.client_id'),403);
- if($r->input('event')!=='new'||$r->input('resource.type')!=='message')return response()->json(['ignored'=>true]);
- $id=$r->validate(['resource.id'=>'required|string|max:191'])['resource']['id'];
+ $d=$r->validate(['userId'=>'required|string|max:191','clientId'=>'required|string|max:191','event'=>'required|string|max:32','resource.type'=>'required|string|max:32','resource.id'=>'required|string|max:191']);
+ abort_unless(config('campaign.user_id')&&$d['userId']===config('campaign.user_id')&&$d['clientId']===config('campaign.client_id'),403);
+ if($d['event']!=='new'||$d['resource']['type']!=='message')return response()->json(['received'=>true,'ignored'=>true]);
+ $id=$d['resource']['id'];
  abort_unless(preg_match('/^[A-Za-z0-9_-]+$/D',$id),422);
- $d=Http::withToken($this->token())->timeout(10)->get('https://api.livepix.gg/v2/messages/'.rawurlencode($id))->throw()->json('data');
- abort_unless(is_array($d)&&($d['id']??null)===$id&&isset($d['createdAt'],$d['amount'],$d['currency'],$d['username'])&&!empty($d['proof']),502);
- $date=CarbonImmutable::parse($d['createdAt']);$amount=(int)$d['amount'];
- if($d['currency']!=='BRL'||$amount<1500||!$this->active($date))return response()->json(['ignored'=>true]);
- $tier=1;foreach(config('campaign.tiers') as $minimum=>$level)if($amount>=$minimum)$tier=$level;
- $this->store('livepix',$id,$d['username'],($d['flagged']??true)?null:($d['message']??null),$amount,$tier,$date);
- return response()->json(['accepted'=>true]);
+ if(DB::table('gifts')->where('source','livepix')->where('external_id',$id)->exists())return response()->json(['received'=>true,'duplicate'=>true]);
+ try {
+  $m=$client->request('GET','messages/'.rawurlencode($id))->json('data');
+  if(!is_array($m)||($m['id']??null)!==$id||!is_string($m['proof']??null)||trim($m['proof'])===''||!is_int($m['amount']??null)||!is_string($m['currency']??null)||!is_string($m['createdAt']??null)||!is_string($m['username']??null)){
+   throw new \RuntimeException('Mensagem incompleta ou ainda não confirmada.');
+  }
+  $date=CarbonImmutable::parse($m['createdAt']); $amount=$m['amount'];
+  if($date->gt(now()->addMinutes(5)))throw new \RuntimeException('Data futura.');
+  if($m['currency']!=='BRL'||$amount<1500||!$this->active($date))return response()->json(['received'=>true,'ignored'=>true]);
+  $tier=1;foreach(config('campaign.tiers') as $minimum=>$level)if($amount>=$minimum)$tier=$level;
+  $safe=($m['flagged']??true)===false;
+  $message=$safe&&is_string($m['message']??null)?$m['message']:null;
+  $approved=$safe&&(bool)config('campaign.livepix_auto_publish');
+  $inserted=$this->store('livepix',$id,$m['username'],$message,$amount,$tier,$date,$approved);
+  return response()->json(['received'=>true,'accepted'=>true,'duplicate'=>!$inserted]);
+ }catch(Throwable $e){
+  // Sem corpo da requisição, comprovantes, tokens ou URL secreta nos logs.
+  Log::warning('LivePix: falha temporária no processamento do webhook',['event_hash'=>hash('sha256',$id)]);
+  return response()->json(['received'=>false,'retry'=>true],503);
+ }
  }
 }
