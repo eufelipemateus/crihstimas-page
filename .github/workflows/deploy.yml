@@ -1,0 +1,111 @@
+name: Deploy
+
+on:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+  workflow_call:
+
+jobs:
+  quality:
+    uses: ./.github/workflows/lint.yml
+    secrets: inherit
+
+
+
+  release:
+    needs: quality
+    name: Release Domain Manager
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v3
+        with:
+          set-safe-directory: false
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+
+      - name: Prepare non-secret environment
+        run: cp .env.example .env
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --optimize-autoloader
+
+      - name: Install NPM dependencies and build assets
+        run: |
+          npm ci
+          npm run build
+          rm -rf node_modules
+
+      - name: Inject production environment secrets
+        run: |
+          sed -i "s|APP_NAME=.*|APP_NAME=\"Natal 2026\"|" .env
+          sed -i "s|APP_ENV=.*|APP_ENV=production|" .env
+          sed -i "s|APP_KEY=.*|APP_KEY=\"${{ secrets.APP_KEY }}\"|g" .env
+          sed -i "s|APP_DEBUG=.*|APP_DEBUG=false|" .env
+          sed -i "s|APP_URL=.*|APP_URL=https://felipemateus.com|" .env
+          sed -i "s|DB_CONNECTION=.*|DB_CONNECTION=sqlite|" .env
+          sed -i "s|MAIL_MAILER=.*|MAIL_MAILER=smtp|" .env
+          sed -i "s|MAIL_HOST=.*|MAIL_HOST=\"${{ secrets.MAIL_HOST }}\"|g" .env
+          sed -i "s|MAIL_PORT=.*|MAIL_PORT=\"${{ secrets.MAIL_PORT }}\"|g" .env
+          sed -i "s|MAIL_USERNAME=.*|MAIL_USERNAME=\"${{ secrets.MAIL_USERNAME }}\"|g" .env
+          sed -i "s|MAIL_PASSWORD=.*|MAIL_PASSWORD=\"${{ secrets.MAIL_PASSWORD }}\"|g" .env
+          sed -i "s|MAIL_ENCRYPTION=.*|MAIL_ENCRYPTION=\"${{ secrets.MAIL_ENCRYPTION }}\"|g" .env
+          sed -i "s|MAIL_FROM_ADDRESS=.*|MAIL_FROM_ADDRESS=\"${{ secrets.MAIL_FROM_ADDRESS }}\"|g" .env
+          sed -i "s|SESSION_DRIVER=.*|SESSION_DRIVER=database|" .env
+          sed -i "s|SESSION_LIFETIME=.*|SESSION_LIFETIME=120|" .env
+          sed -i "s|SESSION_COOKIE=.*|SESSION_COOKIE=natal_2026_session|" .env
+          sed -i "s|SESSION_SECURE_COOKIE=.*|SESSION_SECURE_COOKIE=true|" .env
+          sed -i "s|SESSION_SAME_SITE=.*|SESSION_SAME_SITE=lax|" .env
+          sed -i "s|CACHE_STORE=.*|CACHE_STORE=database|" .env
+          sed -i "s|QUEUE_CONNECTION=.*|QUEUE_CONNECTION=sync|" .env
+          sed -i "s|GAME_TOKEN=.*|GAME_TOKEN=\"${{ secrets.GAME_TOKEN }}\"|g" .env
+          sed -i "s|LIVEPIX_CLIENT_ID=.*|LIVEPIX_CLIENT_ID=\"${{ secrets.LIVEPIX_CLIENT_ID }}\"|g" .env
+          sed -i "s|LIVEPIX_CLIENT_SECRET=.*|LIVEPIX_CLIENT_SECRET=\"${{ secrets.LIVEPIX_CLIENT_SECRET }}\"|g" .env
+          sed -i "s|LIVEPIX_SCOPE=.*|LIVEPIX_SCOPE=\"account:read messages:read webhooks\"|" .env
+          sed -i "s|LIVEPIX_USER_ID=.*|LIVEPIX_USER_ID=\"${{ secrets.LIVEPIX_USER_ID }}\"|g" .env
+          sed -i "s|LIVEPIX_WEBHOOK_SECRET=.*|LIVEPIX_WEBHOOK_SECRET=\"${{ secrets.LIVEPIX_WEBHOOK_SECRET }}\"|g" .env
+          sed -i "s|LIVEPIX_AUTO_PUBLISH=.*|LIVEPIX_AUTO_PUBLISH=true|" .env
+          sed -i "s|CAMPAIGN_START=.*|CAMPAIGN_START=2026-12-01T00:00:00-03:00|" .env
+          sed -i "s|CAMPAIGN_END=.*|CAMPAIGN_END=2027-01-07T00:00:00-03:00|" .env
+
+      - name: Remove source-control metadata from artifact
+        run: |
+          rm -rf .github
+          rm -rf .git
+
+      - name: Write SSH keys
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          ssh-keyscan -p ${{secrets.SSH_PORT}} -H "${{ secrets.SSH_HOST }}" > ~/.ssh/known_hosts
+
+      - name: 📂 Deploy with rsync
+        run: rsync -rav --delete -e "ssh -p ${{ secrets.SSH_PORT }} -i ~/.ssh/id_rsa -o StrictHostKeyChecking=yes" ./ ${{secrets.SSH_USER}}@${{secrets.SSH_HOST}}:/tmp/${{github.ref_name}}
+
+      - name: Restart Apps
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          port: ${{ secrets.SSH_PORT }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          script: |
+            cp -TRv /tmp/${{github.ref_name}}/ ${{secrets.WORK_DIR}}/
+            cd ${{secrets.WORK_DIR}}
+            PHP=/opt/alt/php84/usr/bin/php
+            "$PHP" artisan down
+            trap '"$PHP" artisan up || true' EXIT
+
+            "$PHP" artisan optimize:clear
+            "$PHP" artisan migrate --force
+            "$PHP" artisan optimize
+            "$PHP" artisan horizon:terminate
+
+            "$PHP" artisan up
+            trap - EXIT
