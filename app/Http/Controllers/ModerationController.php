@@ -4,10 +4,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 class ModerationController {
- private function authorizeAdmin(Request $request):void {
-  $secret=config('campaign.admin_token');$actual=$request->bearerToken();
-  abort_unless(is_string($secret)&&strlen($secret)>=32&&is_string($actual)&&hash_equals($secret,$actual),401);
- }
  public function report(Request $request,int $gift){
   $data=$request->validate(['reason'=>['required',Rule::in(['offensive','spam','privacy','other'])]]);
   abort_unless(DB::table('gifts')->where('id',$gift)->where('approved',true)->exists(),404);
@@ -16,7 +12,7 @@ class ModerationController {
   return response()->json(['received'=>true],202);
  }
  public function index(Request $request){
-  $this->authorizeAdmin($request);
+  abort_unless($request->user() instanceof \App\Models\Admin,403);
   $view=$request->validate(['view'=>['nullable',Rule::in(['reports','unpublished','published'])]])['view']??'reports';
   $pending=DB::table('gift_reports')->where('status','pending')->selectRaw('gift_id, COUNT(*) as reports')->groupBy('gift_id');
   $q=DB::table('gifts')->leftJoinSub($pending,'r','gifts.id','=','r.gift_id')->select('gifts.id','gifts.donor','gifts.source','gifts.message','gifts.approved','gifts.message_hidden','gifts.amount','gifts.received_at')->selectRaw('COALESCE(r.reports,0) as reports');
@@ -27,7 +23,7 @@ class ModerationController {
   return response()->json($page)->header('Cache-Control','no-store');
  }
  public function update(Request $request,int $gift){
-  $this->authorizeAdmin($request);
+  abort_unless($request->user() instanceof \App\Models\Admin,403);
   $action=$request->validate(['action'=>['required',Rule::in(['approve','hide_gift','hide_message','restore_message','dismiss'])]] )['action'];
   DB::transaction(function()use($action,$gift){
    abort_unless(DB::table('gifts')->where('id',$gift)->lockForUpdate()->first(),404);
