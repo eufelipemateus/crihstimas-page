@@ -69,6 +69,16 @@ function checkHttpReaders(SnapshotRepository $repo, array $record): void {
   $event="id: ".$record['id']."\nevent: state\ndata: ".$record['envelope']."\n\n";
   check(str_contains($one,$event)&&str_contains($two,$event),'readers received different or invalid state');
   check(str_contains($one,"event: reconnect\n"),'bounded SSE did not reconnect');
+  // Bounded local burst: exercise ten concurrent HTTP readers without changing production throttle settings.
+  $cmd=['python3',dirname(__DIR__).'/scripts/livepix-sse-load.py','http://'.$address,'--clients','10','--hold-seconds','0','--same-id','--expected-version',(string)$record['version']];
+  $probe=proc_open($cmd,[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$probePipes);
+  check(is_resource($probe),'capacity probe not started');
+  fclose($probePipes[0]);
+  $out=stream_get_contents($probePipes[1]);$err=stream_get_contents($probePipes[2]);
+  fclose($probePipes[1]);fclose($probePipes[2]);
+  $exit=proc_close($probe);
+  echo $out;
+  check($exit===0,'local ten-reader probe failed: '.$err);
   check($repo->latest()['id']===$record['id'],'HTTP readers advanced the world');
   echo "LivePix HTTP state and SSE reader checks passed\n";
  } finally {
