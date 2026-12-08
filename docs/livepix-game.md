@@ -14,3 +14,9 @@ Pending: historical LivePix reconciliation, Rust director shadow/qualification, 
 
 ## Regression checks
 Run `composer install --no-scripts` then `php tests/livepix-world.php` (requires pdo_sqlite and sodium). The test forces an in-memory DB and fresh key. Run `find app config routes database/migrations tests -name '*.php' -print0 | xargs -0 -n1 php -l` before deploy. These commands still need to be executed in CI/staging.
+
+## Recovery and historical imports
+- `php artisan natal:livepix-reconcile` performs a read-only gift audit (OAuth cache may refresh). It verifies account identity, scans bounded pages and prints only counters.
+- Import missing messages with `--apply --reference=...` for a known campaign reference, or `--apply --all-account-messages` only after confirming that all matching account messages belong to this campaign. Imports always remain pending moderation. Reruns do not change existing records.
+- `php artisan christmas:backfill-approved` reports eligible already-approved local gifts missing commands. Explicit `--apply` queues up to 100 (adjust with --limit); rerun until empty. This intentionally grants historical gifts fresh game rewards, so review the count before applying.
+- Do not run either write mode against production until campaign attribution and historical replay policy are approved. Neither command creates payments or calls LivePix write endpoints. API docs: https://docs.livepix.gg/api.
