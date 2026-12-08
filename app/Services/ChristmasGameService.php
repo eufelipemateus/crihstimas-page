@@ -44,6 +44,13 @@ final class ChristmasGameService {
    }
    DB::table('christmas_worlds')->where('id',1)->update(['world'=>json_encode($world,JSON_THROW_ON_ERROR),'version'=>$version]);
    $snapshot=$this->rules->snapshot($world,$version);
+   // Publish only the actual campaign's seven financial tiers; other IDs remain internal scene rules.
+   $codes=array_values(config('christmas.livepix_tiers'));
+   $snapshot['catalog']=array_values(array_filter($snapshot['catalog'],fn($item)=>in_array($item['id'],$codes,true)));
+   $prices=array_flip(config('christmas.livepix_tiers'));
+   $thresholds=array_flip(config('campaign.tiers'));
+   foreach($snapshot['catalog'] as &$item){$item['price']=$thresholds[$prices[$item['id']]];}
+   unset($item);
    $physical=app(PhysicsCoordinator::class)->latest();
    if($physical!==null)$snapshot['view']['physical']=$physical;
    return $snapshot;

@@ -42,3 +42,6 @@ jobs:
       - run: php tests/livepix-reconcile.php
 
       - run: bash -n scripts/install-livepix-web.sh && bash tests/livepix-installer.sh
+
+      - run: php tests/livepix-tiers.php
+      - run: node tests/layout.test.js
