@@ -12,3 +12,7 @@ Route::prefix('natal-2026/admin')->group(function(){
   Route::patch('/gifts/{gift}',[ModerationController::class,'update'])->whereNumber('gift')->middleware('throttle:30,1');
  });
 });
+
+Route::get('/natal-2026/jogo',[\App\Http\Controllers\ChristmasGameController::class,'show']);
+Route::get('/natal-2026/state',[\App\Http\Controllers\ChristmasGameController::class,'state'])->middleware('throttle:60,1');
+Route::get('/natal-2026/events',[\App\Http\Controllers\ChristmasGameController::class,'events'])->middleware('throttle:60,1');
