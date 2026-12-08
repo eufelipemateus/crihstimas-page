@@ -1,0 +1,67 @@
+name: LivePix isolated staging
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'compose.livepix-staging.yml'
+      - 'docker/livepix/**'
+      - 'app/Services/**'
+      - 'tests/staging-livepix-donation.php'
+      - 'scripts/livepix-sse-load.py'
+      - '.github/workflows/livepix-staging.yml'
+      - 'composer.*'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  staging:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      COMPOSE_FILE: compose.livepix-staging.yml
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start isolated local staging
+        run: |
+          mkdir -p staging-web
+          docker compose config --quiet
+          docker compose up -d --build
+      - name: Wait for scheduler to publish
+        run: |
+          for i in $(seq 1 120); do
+            if curl -fsS --max-time 3 http://127.0.0.1:8088/natal-2026/state >/tmp/livepix-state.json; then
+              break
+            fi
+            sleep 1
+          done
+          test -s /tmp/livepix-state.json
+      - name: Submit all seven synthetic contribution tiers
+        run: |
+          docker compose exec -T web php tests/staging-livepix-donation.php --apply
+          docker compose exec -T web php tests/staging-livepix-donation.php --apply
+      - name: Wait for all seven rewards to be applied
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS --max-time 3 http://127.0.0.1:8088/natal-2026/state | jq -e '.payload | @base64d | fromjson | .version == 7'; then
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1
+      - name: Check ten live readers and restart Redis
+        run: |
+          python3 scripts/livepix-sse-load.py http://127.0.0.1:8088 --clients 10 --expected-version 7 --hold-seconds 8
+          docker compose restart redis
+          for i in $(seq 1 60); do
+            if curl -fsS --max-time 3 http://127.0.0.1:8088/natal-2026/state | jq -e '.payload | @base64d | fromjson | .version == 7'; then
+              break
+            fi
+            sleep 1
+          done
+          python3 scripts/livepix-sse-load.py http://127.0.0.1:8088 --clients 2 --expected-version 7 --hold-seconds 3
+      - name: Inspect staging logs on failure
+        if: failure()
+        run: docker compose logs --tail=150
+      - name: Destroy disposable CI environment
+        if: always()
+        run: docker compose down -v

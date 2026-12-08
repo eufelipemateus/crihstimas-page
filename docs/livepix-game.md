@@ -51,3 +51,5 @@ docker compose -f compose.livepix-staging.yml exec web php tests/staging-livepix
 python3 scripts/livepix-sse-load.py http://127.0.0.1:8088 --clients 10
 ```
 Open http://127.0.0.1:8088/natal-2026/jogo in two browsers. Fixture IDs are stable and the command refuses to run outside the isolated test DB. Stop using `docker compose -f compose.livepix-staging.yml down` (do not delete volumes unless deliberately resetting local test state). Never use these credentials or HTTP flags on a public server. The staging environment must be built and tested before production, and is distinct from the real-payment verification.
+
+The LivePix isolated staging workflow provisions disposable MySQL and Redis, submits all seven synthetic tiers twice, waits for world version 7, tests concurrent SSE with a real scheduler, then restarts Redis and verifies the version has not changed. It is separate from the browser smoke and requires no account credentials.

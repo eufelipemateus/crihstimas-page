@@ -9,3 +9,5 @@ storage/**
 bootstrap/cache/*.php
 public/christmas-game/
 public/.christmas-web-stage.*/
+
+staging-web/
