@@ -5,3 +5,8 @@
 /storage/framework/cache/*
 /storage/framework/views/*
 /bootstrap/cache/*.php
+
+/public/christmas-game/
+/public/.christmas-web-stage.*/
+/storage/app/private/christmas-signing.seed
+/storage/app/private/christmas-web-backups/

@@ -10,7 +10,7 @@ Ported PHP rules and SSE from microblog-backend fix/christmas-php-sse-distributi
 - Run php artisan schedule:work under supervision (single scheduler); configure HTTPS trusted proxies; test bounded SSE connections with curl -N. For single-worker local PHP use CHRISTMAS_SSE_SECONDS=0 and explicit local HTTP build/config flags.
 - Test duplicate webhook, approval and reapproval, Redis failure, restarts, queue saturation, and two browsers. Do not publish before passing these tests.
 
-Pending: historical LivePix reconciliation, Rust director shadow/qualification, capacity tests, automated deployment of WASM, dependency/deploy cleanup and real payment test. The physics checkpoint port is optional and disabled. No claim of complete parity.
+Pending: Rust director shadow/qualification, capacity tests, hosting/deploy activation and real payment test. The physics checkpoint port is optional and disabled. No claim of complete parity.
 
 ## Regression checks
 Run `composer install --no-scripts` then `php tests/livepix-world.php` (requires pdo_sqlite and sodium). The test forces an in-memory DB and fresh key. Run `find app config routes database/migrations tests -name '*.php' -print0 | xargs -0 -n1 php -l` before deploy. These commands still need to be executed in CI/staging.
@@ -20,3 +20,10 @@ Run `composer install --no-scripts` then `php tests/livepix-world.php` (requires
 - Import missing messages with `--apply --reference=...` for a known campaign reference, or `--apply --all-account-messages` only after confirming that all matching account messages belong to this campaign. Imports always remain pending moderation. Reruns do not change existing records.
 - `php artisan christmas:backfill-approved` reports eligible already-approved local gifts missing commands. Explicit `--apply` queues up to 100 (adjust with --limit); rerun until empty. This intentionally grants historical gifts fresh game rewards, so review the count before applying.
 - Do not run either write mode against production until campaign attribution and historical replay policy are approved. Neither command creates payments or calls LivePix write endpoints. API docs: https://docs.livepix.gg/api.
+
+## Installing a verified web artifact (staging first)
+1. Generate the server signing seed once, privately. The command without --generate prints only its public key. Store the seed outside the deployed public directory; back it up securely, never commit it or upload it to Actions.
+2. In cristmans-game run the web artifact workflow on the reviewed commit with that public key (manual dispatch may require the workflow on the default branch). Download the trusted artifact and extract outside public/. The bundle includes its revision, public key, HTTPS-only build mode and SHA256SUMS.
+3. On the target Laravel release, run `bash scripts/install-livepix-web.sh /path/to/extracted-artifact` for validation. The manifest detects damage, not malicious artifact replacement; verify the original workflow and revision.
+4. In a planned maintenance window, run the same command with `--apply`. The installer checks the matching key, rejects insecure test builds, verifies every file, stages the bundle and preserves any previous bundle outside public/. It does not activate the game or change environment settings.
+5. Before enabling flags, confirm the hosting provider supports persistent schedule:work, Redis, sodium, HTTPS proxy headers, and sufficient PHP SSE workers. Preserve .env and private seed across deployments. Current SSH workflow copies .env and calls horizon:terminate; review separately before production release. Do not merge a deployment-triggering PR until reviewed.
