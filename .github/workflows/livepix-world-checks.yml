@@ -37,3 +37,5 @@ jobs:
         env:
           LIVEPIX_TEST_REDIS: '1'
           REDIS_HOST: 127.0.0.1
+
+      - run: php tests/livepix-reconcile.php
