@@ -29,6 +29,7 @@ class ModerationController {
    abort_unless(DB::table('gifts')->where('id',$gift)->lockForUpdate()->first(),404);
    $changes=match($action){'approve'=>['approved'=>true],'hide_gift'=>['approved'=>false],'hide_message'=>['message_hidden'=>true],'restore_message'=>['message_hidden'=>false],default=>[]};
    if($changes)DB::table('gifts')->where('id',$gift)->update($changes+['updated_at'=>now()]);
+   if($action==='approve')\App\Services\Christmas\DonationOutbox::enqueue($gift);
    if(in_array($action,['hide_gift','hide_message','dismiss'],true))DB::table('gift_reports')->where('gift_id',$gift)->where('status','pending')->update(['status'=>'resolved','updated_at'=>now()]);
   });
   return response()->json(['updated'=>true]);

@@ -6,7 +6,8 @@ return [
 
     'mode_test' => env('MODE_TEST', true),
     // Opt-in pilot: solo Nana, Reindeer, Saci and Donut with shared heist inventory.
-    'shared_scene_enabled' => env('CHRISTMAS_SHARED_SCENE_ENABLED', true),
+    'shared_scene_equivalence_verified' => env('CHRISTMAS_SHARED_SCENE_EQUIVALENCE_VERIFIED', false),
+    'shared_scene_enabled' => env('CHRISTMAS_SHARED_SCENE_ENABLED', false),
     // Physical synchronization stays disabled until the Rust/WASM parity
     // matrix and recovery tests are green in the deployment environment.
     'shared_physics_enabled' => env('CHRISTMAS_SHARED_PHYSICS_ENABLED', false),

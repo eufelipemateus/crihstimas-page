@@ -47,7 +47,14 @@ class CampaignController {
   $safe=($m['flagged']??true)===false;
   $message=$safe&&is_string($m['message']??null)?$m['message']:null;
   $approved=$safe&&(bool)config('campaign.livepix_auto_publish');
-  $inserted=$this->store('livepix',$id,$m['username'],$message,$amount,$tier,$date,$approved);
+  $inserted=DB::transaction(function()use($id,$m,$message,$amount,$tier,$date,$approved){
+    $inserted=$this->store('livepix',$id,$m['username'],$message,$amount,$tier,$date,$approved);
+    if($approved){
+     $giftId=DB::table('gifts')->where('source','livepix')->where('external_id',$id)->lockForUpdate()->first();
+     if($giftId)\App\Services\Christmas\DonationOutbox::enqueue((int)$giftId->id);
+    }
+    return $inserted;
+   });
   return response()->json(['received'=>true,'accepted'=>true,'duplicate'=>!$inserted]);
  }catch(Throwable $e){
   // Sem corpo da requisição, comprovantes, tokens ou URL secreta nos logs.
