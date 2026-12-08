@@ -8,7 +8,7 @@ on:
       - 'database/**'
       - 'bootstrap/**'
       - 'routes/**'
-      - 'tests/livepix-world.php'
+      - 'tests/livepix-*.php'
       - 'composer.*'
       - '.github/workflows/livepix-world-checks.yml'
   workflow_dispatch:
@@ -17,13 +17,23 @@ permissions:
 jobs:
   world:
     runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: --health-cmd 'redis-cli ping' --health-interval 5s --health-timeout 3s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: pdo_sqlite, sodium, mbstring
+          extensions: pdo_sqlite, sodium, mbstring, redis
           coverage: none
       - run: composer install --no-scripts --prefer-dist --no-interaction
       - run: find app config routes database/migrations tests -name '*.php' -print0 | xargs -0 -n1 php -l
       - run: php tests/livepix-world.php
+
+      - run: php tests/livepix-redis.php
+        env:
+          LIVEPIX_TEST_REDIS: '1'
+          REDIS_HOST: 127.0.0.1
