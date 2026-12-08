@@ -11,3 +11,6 @@ Ported PHP rules and SSE from microblog-backend fix/christmas-php-sse-distributi
 - Test duplicate webhook, approval and reapproval, Redis failure, restarts, queue saturation, and two browsers. Do not publish before passing these tests.
 
 Pending: historical LivePix reconciliation, Rust director shadow/qualification, capacity tests, automated deployment of WASM, dependency/deploy cleanup and real payment test. The physics checkpoint port is optional and disabled. No claim of complete parity.
+
+## Regression checks
+Run `composer install --no-scripts` then `php tests/livepix-world.php` (requires pdo_sqlite and sodium). The test forces an in-memory DB and fresh key. Run `find app config routes database/migrations tests -name '*.php' -print0 | xargs -0 -n1 php -l` before deploy. These commands still need to be executed in CI/staging.
