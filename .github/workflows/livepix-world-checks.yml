@@ -10,6 +10,9 @@ on:
       - 'routes/**'
       - 'tests/livepix-*'
       - 'scripts/install-livepix-web.sh'
+      - 'scripts/deploy-livepix-release.sh'
+      - '.github/workflows/deploy.yml'
+      - '.github/workflows/lint.yml'
       - 'composer.*'
       - '.github/workflows/livepix-world-checks.yml'
   workflow_dispatch:
@@ -45,3 +48,5 @@ jobs:
 
       - run: php tests/livepix-tiers.php
       - run: node tests/layout.test.js
+
+      - run: bash -n scripts/deploy-livepix-release.sh
