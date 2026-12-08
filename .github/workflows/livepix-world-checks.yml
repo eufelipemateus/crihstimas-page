@@ -11,6 +11,8 @@ on:
       - 'tests/livepix-*'
       - 'scripts/install-livepix-web.sh'
       - 'scripts/deploy-livepix-release.sh'
+      - 'scripts/deploy-livepix-web.sh'
+      - '.github/workflows/deploy-livepix-web.yml'
       - '.github/workflows/deploy.yml'
       - '.github/workflows/lint.yml'
       - 'composer.*'
@@ -50,3 +52,5 @@ jobs:
       - run: node tests/layout.test.js
 
       - run: bash -n scripts/deploy-livepix-release.sh
+
+      - run: bash -n scripts/deploy-livepix-web.sh
