@@ -45,3 +45,9 @@ check(sodium_crypto_sign_verify_detached($signature,SnapshotSigner::DOMAIN.$payl
 check(!sodium_crypto_sign_verify_detached($signature,"mundo-azul/christmas/snapshot/v1\n".$payload,$key),'cross-platform signature accepted');
 check(!str_contains($payload,'Private test'),'private donor data exposed');
 echo "LivePix world regression checks passed\n";
+
+// Optional cross-runtime fixture. The key is randomly generated for this test only.
+if ($export=getenv('LIVEPIX_TEST_FIXTURE')) {
+ $fixture=['public_key'=>$signer->publicKey(),'wall_ms'=>now()->getTimestampMs(),'envelope'=>$envelope];
+ check(file_put_contents($export,json_encode($fixture,JSON_THROW_ON_ERROR))!==false,'could not export test fixture');
+}
