@@ -6,6 +6,9 @@ return [
 
     'mode_test' => env('MODE_TEST', true),
     // Opt-in pilot: solo Nana, Reindeer, Saci and Donut with shared heist inventory.
+    'shared_director_worker_enabled' => env('CHRISTMAS_SHARED_DIRECTOR_WORKER_ENABLED', false),
+    'shared_director_shadow_enabled' => env('CHRISTMAS_SHARED_DIRECTOR_SHADOW_ENABLED', false),
+    'director_worker_binary' => env('CHRISTMAS_DIRECTOR_WORKER_BINARY'),
     'shared_scene_equivalence_verified' => env('CHRISTMAS_SHARED_SCENE_EQUIVALENCE_VERIFIED', false),
     'shared_scene_enabled' => env('CHRISTMAS_SHARED_SCENE_ENABLED', false),
     // Physical synchronization stays disabled until the Rust/WASM parity

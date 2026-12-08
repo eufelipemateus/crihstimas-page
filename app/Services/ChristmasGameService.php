@@ -36,6 +36,8 @@ final class ChristmasGameService {
     // Per-contribution pseudonym: no donor name, message, receipt or payment ID in public snapshots.
     $sender='livepix-'.substr(hash_hmac('sha256',(string)$gift->id,(string)config('app.key')),0,16);
     $this->rules->gift($world,$code,$now,++$version,$sender,1,deferPresentation:true);
+    // Only signals explicitly supported by the shared worker are recorded; no I/O here.
+    app(\App\Services\Christmas\DirectorCoordinator::class)->recordPurchaseCommands([$code=>1],$now,$sender,'livepix:'.$command->id);
     DB::table('christmas_donation_commands')->where('id',$command->id)->update(['applied_version'=>$version,'updated_at'=>now()]);
     ++$applied;
    }
