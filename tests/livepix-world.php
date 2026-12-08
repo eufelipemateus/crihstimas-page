@@ -27,6 +27,7 @@ check(DB::table('christmas_donation_commands')->count()===1,'duplicate, unapprov
 $game=app(ChristmasGameService::class);
 $snapshot=$game->advanceSnapshot();
 check($snapshot['version']===1,'first gift not applied');
+$firstSnapshot=$snapshot;
 check($game->advanceSnapshot()['version']===1,'reward duplicated');
 check($snapshot['view']['scene']['schema']>=13,'invalid shared scene schema');
 check(isset($snapshot['view']['tree_effects']),'missing tree effects');
@@ -48,6 +49,6 @@ echo "LivePix world regression checks passed\n";
 
 // Optional cross-runtime fixture. The key is randomly generated for this test only.
 if ($export=getenv('LIVEPIX_TEST_FIXTURE')) {
- $fixture=['public_key'=>$signer->publicKey(),'wall_ms'=>now()->getTimestampMs(),'envelope'=>$envelope];
+ $fixture=['public_key'=>$signer->publicKey(),'wall_ms'=>now()->getTimestampMs(),'envelope'=>$envelope,'initial_envelope'=>$signer->envelope($firstSnapshot)];
  check(file_put_contents($export,json_encode($fixture,JSON_THROW_ON_ERROR))!==false,'could not export test fixture');
 }
