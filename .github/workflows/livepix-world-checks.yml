@@ -8,7 +8,8 @@ on:
       - 'database/**'
       - 'bootstrap/**'
       - 'routes/**'
-      - 'tests/livepix-*.php'
+      - 'tests/livepix-*'
+      - 'scripts/install-livepix-web.sh'
       - 'composer.*'
       - '.github/workflows/livepix-world-checks.yml'
   workflow_dispatch:
@@ -39,3 +40,5 @@ jobs:
           REDIS_HOST: 127.0.0.1
 
       - run: php tests/livepix-reconcile.php
+
+      - run: bash -n scripts/install-livepix-web.sh && bash tests/livepix-installer.sh
