@@ -1,7 +1,7 @@
 <?php
 $app = Illuminate\Foundation\Application::configure(basePath: dirname(__DIR__))
  ->withRouting(web: __DIR__.'/../routes/web.php', api: __DIR__.'/../routes/api.php', commands: __DIR__.'/../routes/console.php', health: '/up')
- ->withCommands([App\Console\Commands\CreateAdmin::class, App\Console\Commands\LivePixWebhook::class, App\Console\Commands\ChristmasPublish::class, App\Console\Commands\ChristmasSigningKey::class, App\Console\Commands\LivePixReconcile::class, App\Console\Commands\ChristmasBackfill::class, App\Console\Commands\ConsumeChristmasDirectorOutbox::class])
+ ->withCommands([App\Console\Commands\CreateAdmin::class, App\Console\Commands\LivePixWebhook::class, App\Console\Commands\ChristmasPublish::class, App\Console\Commands\ChristmasSigningKey::class, App\Console\Commands\LivePixReconcile::class, App\Console\Commands\ChristmasBackfill::class, App\Console\Commands\ConsumeChristmasDirectorOutbox::class, App\Console\Commands\ChristmasReadiness::class])
  ->withMiddleware(function(Illuminate\Foundation\Configuration\Middleware $middleware) {})
  ->withExceptions(function(Illuminate\Foundation\Configuration\Exceptions $exceptions) {})
  ->create();

@@ -21,6 +21,7 @@ final class ChristmasGameService {
    // Single world writer. Lock gifts before commands, matching moderation's order.
    $commands=DB::table('christmas_donation_commands')->whereNull('applied_version')
     ->whereExists(function($q){$q->selectRaw('1')->from('gifts')->whereColumn('gifts.id','christmas_donation_commands.gift_id')->where('approved',true);})
+    ->when($world['friendship_ready_at_ms']>$now,fn($q)=>$q->where('gift_code','<>','friendship_bond'))
     ->orderBy('id')->limit(100)->get();
    $applied=0;
    foreach($commands as $candidate){
