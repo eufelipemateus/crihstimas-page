@@ -1,0 +1,64 @@
+name: Install reviewed LivePix web artifact
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Successful cristmans-game web artifact workflow run ID'
+        required: true
+        type: string
+      revision:
+        description: 'Reviewed cristmans-game commit SHA (40 hex characters)'
+        required: true
+        type: string
+      confirm:
+        description: 'Type INSTALL to authorize web bundle installation'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: natal-production-deploy
+  cancel-in-progress: false
+jobs:
+  install:
+    if: github.ref == 'refs/heads/main' && inputs.confirm == 'INSTALL'
+    environment: production
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify provenance and download reviewed package
+        env:
+          GH_TOKEN: ${{ secrets.LIVEPIX_GAME_ARTIFACT_READ_TOKEN }}
+          RUN_ID: ${{ inputs.run_id }}
+          REVISION: ${{ inputs.revision }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ && "$REVISION" =~ ^[a-f0-9]{40}$ ]]
+          REPO=eufelipemateus/cristmans-game
+          gh api "repos/$REPO/actions/runs/$RUN_ID" | jq -e --arg sha "$REVISION" '.head_sha == $sha and .event == "workflow_dispatch" and .status == "completed" and .conclusion == "success" and .path == ".github/workflows/livepix-web-artifact.yml"'
+          gh api "repos/$REPO/actions/runs/$RUN_ID/artifacts" | jq -e '[.artifacts[] | select(.name == "christmas-livepix-web" and .expired == false)] | length == 1'
+          mkdir -p "$RUNNER_TEMP/livepix-bundle"
+          gh run download "$RUN_ID" --repo "$REPO" --name christmas-livepix-web --dir "$RUNNER_TEMP/livepix-bundle"
+          [[ "$(cat "$RUNNER_TEMP/livepix-bundle/source-revision.txt")" == "$REVISION" ]]
+          [[ "$(cat "$RUNNER_TEMP/livepix-bundle/allow-insecure-http.txt")" == false ]]
+      - name: Prepare SSH authentication (pinned host key)
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          test -n "$SSH_PRIVATE_KEY" && test -n "$SSH_KNOWN_HOSTS"
+          install -d -m 700 ~/.ssh
+          umask 077
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_rsa
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Install validated artifact on the existing release
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          WORK_DIR: ${{ secrets.WORK_DIR }}
+          REVISION: ${{ inputs.revision }}
+        run: bash scripts/deploy-livepix-web.sh "$RUNNER_TEMP/livepix-bundle"

@@ -1,0 +1,90 @@
+# Local isolated staging only; do not expose the PHP development server publicly.
+name: natal-livepix-staging
+x-php: &php
+  build:
+    context: .
+    dockerfile: docker/livepix/Dockerfile
+  image: natal-livepix-staging:local
+  environment: &env
+    APP_ENV: testing
+    APP_DEBUG: 'false'
+    APP_KEY: base64:c3RhZ2luZy1vbmx5LW5ldmVyLXByb2R1Y3Rpb24tMDE=
+    APP_URL: http://127.0.0.1:8088
+    LOG_CHANNEL: stderr
+    DB_CONNECTION: mysql
+    DB_HOST: mysql
+    DB_PORT: '3306'
+    DB_DATABASE: natal_livepix_staging
+    DB_USERNAME: natal
+    DB_PASSWORD: staging-only
+    SESSION_DRIVER: array
+    CACHE_STORE: redis
+    QUEUE_CONNECTION: sync
+    REDIS_CLIENT: phpredis
+    REDIS_HOST: redis
+    REDIS_PORT: '6379'
+    REDIS_PREFIX: 'natal-livepix-staging:'
+    CHRISTMAS_ENABLED: 'true'
+    CHRISTMAS_CENTRAL_SNAPSHOT_ENABLED: 'true'
+    CHRISTMAS_SHARED_SCENE_ENABLED: 'true'
+    CHRISTMAS_SHARED_SCENE_EQUIVALENCE_VERIFIED: 'true'
+    CHRISTMAS_SHARED_DIRECTOR_WORKER_ENABLED: 'false'
+    CHRISTMAS_SHARED_DIRECTOR_SHADOW_ENABLED: 'false'
+    CHRISTMAS_ALLOW_INSECURE_HTTP: 'true'
+    CHRISTMAS_SSE_SECONDS: '15'
+    CHRISTMAS_STAGING_FIXTURES: 'true'
+  volumes:
+    - signing:/app/storage/app/private
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: natal_livepix_staging
+      MYSQL_USER: natal
+      MYSQL_PASSWORD: staging-only
+      MYSQL_ROOT_PASSWORD: staging-root-only
+    volumes:
+      - database:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  init:
+    <<: *php
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: ["sh", "-ec", "php artisan migrate --force; if [ ! -f storage/app/private/christmas-signing.seed ]; then php artisan christmas:signing-key --generate; else php artisan christmas:signing-key; fi"]
+  web:
+    <<: *php
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    environment:
+      <<: *env
+      PHP_CLI_SERVER_WORKERS: '16'
+    ports:
+      - '127.0.0.1:8088:8088'
+    volumes:
+      - signing:/app/storage/app/private
+      - ./staging-web:/app/public/christmas-game:ro
+    command: ["php", "-S", "0.0.0.0:8088", "-t", "public", "docker/livepix/router.php"]
+  scheduler:
+    <<: *php
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    command: ["php", "artisan", "schedule:work"]
+volumes:
+  database:
+  signing:

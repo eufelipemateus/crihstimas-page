@@ -1,0 +1,56 @@
+name: LivePix world checks
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'config/**'
+      - 'database/**'
+      - 'bootstrap/**'
+      - 'routes/**'
+      - 'tests/livepix-*'
+      - 'scripts/install-livepix-web.sh'
+      - 'scripts/deploy-livepix-release.sh'
+      - 'scripts/deploy-livepix-web.sh'
+      - '.github/workflows/deploy-livepix-web.yml'
+      - '.github/workflows/deploy.yml'
+      - '.github/workflows/lint.yml'
+      - 'composer.*'
+      - '.github/workflows/livepix-world-checks.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  world:
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: --health-cmd="redis-cli ping" --health-interval=5s --health-timeout=3s --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_sqlite, sodium, mbstring, redis
+          coverage: none
+      - run: composer install --no-scripts --prefer-dist --no-interaction
+      - run: find app config routes database/migrations tests -name '*.php' -print0 | xargs -0 -n1 php -l
+      - run: php tests/livepix-world.php
+
+      - run: php tests/livepix-redis.php
+        env:
+          LIVEPIX_TEST_REDIS: '1'
+          REDIS_HOST: 127.0.0.1
+
+      - run: php tests/livepix-reconcile.php
+
+      - run: bash -n scripts/install-livepix-web.sh && bash tests/livepix-installer.sh
+
+      - run: php tests/livepix-tiers.php
+      - run: node tests/layout.test.js
+
+      - run: bash -n scripts/deploy-livepix-release.sh
+
+      - run: bash -n scripts/deploy-livepix-web.sh

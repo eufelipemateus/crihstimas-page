@@ -37,18 +37,9 @@ class CampaignController {
  if(DB::table('gifts')->where('source','livepix')->where('external_id',$id)->exists())return response()->json(['received'=>true,'duplicate'=>true]);
  try {
   $m=$client->request('GET','messages/'.rawurlencode($id))->json('data');
-  if(!is_array($m)||($m['id']??null)!==$id||!is_string($m['proof']??null)||trim($m['proof'])===''||!is_int($m['amount']??null)||!is_string($m['currency']??null)||!is_string($m['createdAt']??null)||!is_string($m['username']??null)){
-   throw new \RuntimeException('Mensagem incompleta ou ainda não confirmada.');
-  }
-  $date=CarbonImmutable::parse($m['createdAt']); $amount=$m['amount'];
-  if($date->gt(now()->addMinutes(5)))throw new \RuntimeException('Data futura.');
-  if($m['currency']!=='BRL'||$amount<1500||!$this->active($date))return response()->json(['received'=>true,'ignored'=>true]);
-  $tier=1;foreach(config('campaign.tiers') as $minimum=>$level)if($amount>=$minimum)$tier=$level;
-  $safe=($m['flagged']??true)===false;
-  $message=$safe&&is_string($m['message']??null)?$m['message']:null;
-  $approved=$safe&&(bool)config('campaign.livepix_auto_publish');
-  $inserted=$this->store('livepix',$id,$m['username'],$message,$amount,$tier,$date,$approved);
-  return response()->json(['received'=>true,'accepted'=>true,'duplicate'=>!$inserted]);
+  $result=app(\App\Services\LivePixDonationService::class)->ingest($id,$m);
+  if($result==='ignored')return response()->json(['received'=>true,'ignored'=>true]);
+  return response()->json(['received'=>true,'accepted'=>true,'duplicate'=>$result==='duplicate']);
  }catch(Throwable $e){
   // Sem corpo da requisição, comprovantes, tokens ou URL secreta nos logs.
   Log::warning('LivePix: falha temporária no processamento do webhook',['event_hash'=>hash('sha256',$id)]);

@@ -1,0 +1,37 @@
+{
+  "protocol_version": 1,
+  "cases": [
+    {
+      "name": "saci_then_fairy_guard",
+      "events": [
+        {"at_ms": 0, "signal": "saci_heist", "quantity": 1, "sender": "alice"},
+        {"at_ms": 100, "signal": "fairy_flight", "quantity": 1, "sender": "alice"}
+      ],
+      "expected": {"master_scene": "guard", "php_kind": "saci_guard", "pending_count": 1, "active_kind": null}
+    },
+    {
+      "name": "fairy_then_saci_guard",
+      "events": [
+        {"at_ms": 0, "signal": "fairy_flight", "quantity": 1, "sender": "alice"},
+        {"at_ms": 100, "signal": "saci_heist", "quantity": 1, "sender": "alice"}
+      ],
+      "expected": {"master_scene": "guard", "php_kind": "saci_guard", "pending_count": 1, "active_kind": null}
+    },
+    {
+      "name": "saci_then_donut_duel",
+      "events": [
+        {"at_ms": 0, "signal": "saci_heist", "quantity": 1, "sender": "alice"},
+        {"at_ms": 100, "signal": "donut_heist", "quantity": 1, "sender": "alice"}
+      ],
+      "expected": {"master_scene": "duel", "php_kind": "saci_duel", "pending_count": 1, "active_kind": null}
+    },
+    {
+      "name": "donut_then_saci_duel",
+      "events": [
+        {"at_ms": 0, "signal": "donut_heist", "quantity": 1, "sender": "alice"},
+        {"at_ms": 100, "signal": "saci_heist", "quantity": 1, "sender": "alice"}
+      ],
+      "expected": {"master_scene": "duel", "php_kind": "saci_duel", "pending_count": 1, "active_kind": null}
+    }
+  ]
+}
