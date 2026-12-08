@@ -10,3 +10,5 @@
 /public/.christmas-web-stage.*/
 /storage/app/private/christmas-signing.seed
 /storage/app/private/christmas-web-backups/
+
+/staging-web/

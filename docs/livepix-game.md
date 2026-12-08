@@ -38,3 +38,16 @@ The CI now includes a bounded 10-reader burst against a disposable local HTTP se
 
 ## Production release gate
 The old deployment used npm, Pint, Filament and Horizon, none installed by this project, and overwrote the target .env on every release. The replacement workflow is manual-only, main-only, requires typing DEPLOY and uses the production environment. Configure approval protection on that environment and SSH_KNOWN_HOSTS with the independently verified host key, in addition to existing SSH_USER/HOST/PORT/PRIVATE_KEY/WORK_DIR secrets. Never run from a feature branch. The existing installation must already have a valid .env; it is deliberately not copied from CI. Before each release, take and verify a fresh database backup and private signing-seed backup, ensure the scheduler is stopped or suspended during migration, then create storage/app/private/deploy-backup-confirmed on the host. Failed migration leaves the application in maintenance mode for operator recovery; it is not an automatic DB rollback. The marker is removed after a successful release. Preserve supervisor service configuration and restart the scheduler after migration. The existing WASM bundle is retained; install a reviewed matching bundle separately using the installer. No production release is performed by opening or merging a PR.
+
+## Isolated local staging (Docker Compose)
+The file compose.livepix-staging.yml starts MySQL, Redis, PHP HTTP workers and a separate supervised scheduler on 127.0.0.1:8088. All data and credentials are disposable, separate from the live campaign. The equivalence flags are enabled only for testing and the HTTP server is not production grade.
+```bash
+mkdir -p staging-web
+docker compose -f compose.livepix-staging.yml up -d --build
+docker compose -f compose.livepix-staging.yml exec web php artisan christmas:signing-key
+# In cristmans-game, build with the printed TEST public key, CHRISTMAS_ALLOW_INSECURE_HTTP=true.
+# Copy the resulting files to staging-web/ (not the production installer).
+docker compose -f compose.livepix-staging.yml exec web php tests/staging-livepix-donation.php --apply
+python3 scripts/livepix-sse-load.py http://127.0.0.1:8088 --clients 10
+```
+Open http://127.0.0.1:8088/natal-2026/jogo in two browsers. Fixture IDs are stable and the command refuses to run outside the isolated test DB. Stop using `docker compose -f compose.livepix-staging.yml down` (do not delete volumes unless deliberately resetting local test state). Never use these credentials or HTTP flags on a public server. The staging environment must be built and tested before production, and is distinct from the real-payment verification.
